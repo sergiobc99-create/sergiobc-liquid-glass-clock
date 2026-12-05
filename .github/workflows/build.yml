@@ -26,7 +26,11 @@ jobs:
         run: |
           chmod +x gradlew
           set -o pipefail
-          ./gradlew assembleDebug --stacktrace 2>&1 | tee build.log
+          for i in 1 2 3; do
+            ./gradlew assembleDebug --stacktrace 2>&1 | tee build.log && exit 0
+            echo "Retry $i"; sleep 30
+          done
+          exit 1
 
       - name: Publish APK
         if: success()

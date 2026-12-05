@@ -26,16 +26,16 @@
     <string name="ui_loc_error">Could not get your location</string>
     <string name="ui_saved">Saved. Updating widget…</string>
     <string name="ui_glass">Liquid glass</string>
-    <string name="ui_glass_help">So the glass refracts your real wallpaper: 1) tap Start, the widget turns transparent with a green frame; 2) take a screenshot of that home screen page; 3) come back and pick the screenshot. Repeat it if you move the widget or change the wallpaper.</string>
+    <string name="ui_glass_help">So the glass refracts your real wallpaper: 1) tap Start, the widget turns transparent and shows 4 green marks in its corners; 2) take a screenshot of that home screen page; 3) come back and pick the screenshot. Repeat it if you move the widget or change the wallpaper.</string>
     <string name="ui_calib_start">Start calibration</string>
     <string name="ui_calib_pick">Pick the screenshot</string>
     <string name="ui_calib_cancel">Cancel calibration</string>
     <string name="ui_calib_no_widget">Add the widget to the home screen first</string>
-    <string name="ui_calib_active">Calibrating: take a screenshot of the home screen with the green frame visible</string>
+    <string name="ui_calib_active">Calibrating: take a screenshot of the home screen with the 4 green marks visible</string>
     <string name="ui_calib_done">Glass calibrated with your wallpaper</string>
     <string name="ui_calib_none">Not calibrated yet (using wallpaper colors)</string>
     <string name="ui_calib_go_home">Take a screenshot now, then come back to Glass Clock</string>
     <string name="ui_calib_working">Processing screenshot…</string>
     <string name="ui_calib_ok">Done. The glass now matches your wallpaper</string>
-    <string name="ui_calib_not_found">Green frame not found. Make sure the widget shows the green frame in the screenshot</string>
+    <string name="ui_calib_not_found">Could not find the 4 green marks. Make sure all four widget corners are visible in the screenshot</string>
 </resources>

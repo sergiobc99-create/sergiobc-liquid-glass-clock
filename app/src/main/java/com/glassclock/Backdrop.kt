@@ -13,10 +13,14 @@ import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import java.io.File
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Lo que hay detrás de cada widget.
  * Con calibración: el recorte exacto de la captura de pantalla (píxel a píxel, sin estimar posiciones).
+ * Las calibraciones antiguas con marco verde en el borde se recortan un poco y se completan por reflejo.
  * Sin calibración: un degradado con los colores del fondo de pantalla.
  */
 object Backdrop {
@@ -29,20 +33,31 @@ object Backdrop {
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val inner = Prefs.calibInner(c, id)
-        val src = if (inner != null) BitmapFactory.decodeFile(file(c, id).path)?.let { Calibration.sanitizeEdges(it) } else null
-        if (src == null || inner == null) {
+        val raw = if (inner != null) BitmapFactory.decodeFile(file(c, id).path) else null
+        if (raw == null || inner == null) {
             drawColors(c, canvas, w, h)
             return out
         }
-        // El recorte cubre el interior del marco verde; el borde fino que falta se rellena estirando el píxel del filo.
+        // Calibraciones antiguas (marco verde en el borde): se descarta una franja extra. Las nuevas usan el borde completo.
+        val oldStyle = inner.left > 0.0005f || inner.top > 0.0005f
+        val trim = if (!oldStyle) 0 else max(4, (raw.height * 0.025f).roundToInt()).coerceAtMost(min(raw.width, raw.height) / 6)
+        val src = if (trim == 0) raw else Bitmap.createBitmap(raw, trim, trim, raw.width - 2 * trim, raw.height - 2 * trim)
+        val fx = (inner.right - inner.left) / raw.width
+        val fy = (inner.bottom - inner.top) / raw.height
+        val l = inner.left + trim * fx
+        val t = inner.top + trim * fy
+        val r = inner.right - trim * fx
+        val b = inner.bottom - trim * fy
+        // Lo que falta hasta el borde se rellena reflejando el interior (no estirando una fila de píxeles)
         val mtx = Matrix().apply {
-            setScale((inner.right - inner.left) * w / src.width, (inner.bottom - inner.top) * h / src.height)
-            postTranslate(inner.left * w, inner.top * h)
+            setScale((r - l) * w / src.width, (b - t) * h / src.height)
+            postTranslate(l * w, t * h)
         }
         val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply {
-            shader = BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(mtx) }
+            shader = BitmapShader(src, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR).apply { setLocalMatrix(mtx) }
         }
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        if (raw != src) raw.recycle()
         src.recycle()
         return out
     }

@@ -17,10 +17,9 @@ import kotlin.math.sqrt
  *  - filo con perfil de lente: el fondo se curva y se aclara cerca del borde,
  *  - aberración cromática sutil en ese filo,
  *  - brillo especular en diagonal (arriba-izquierda fuerte, abajo-derecha suave),
- *  - una línea interior muy tenue que da profundidad.
  *
- * backdrop: exactamente lo que hay detrás del widget (w × h). Fuera del borde se refleja hacia dentro,
- * así nunca se cuelan iconos vecinos.
+ * backdrop: exactamente lo que hay detrás del widget (w × h). La refracción del filo toma el fondo
+ * desde dentro hacia el borde (como una lente), así nunca se cuelan iconos vecinos ni hay que inventar píxeles.
  */
 object LiquidGlass {
 
@@ -52,7 +51,6 @@ object LiquidGlass {
         val band = h * 0.12f
         val edgeW = h * 0.0075f
         val glowW = h * 0.05f
-        val innerW = h * 0.012f
         val lx = -0.7071f
         val ly = -0.7071f
 
@@ -89,9 +87,9 @@ object LiquidGlass {
                 val prof = 1f - sqrt((1f - t * t).coerceAtLeast(0f))   // perfil circular del bisel
                 val disp = prof * band
 
-                var r = sample(rC, w, h, pxf + nx * disp * 1.05f, pyf + ny * disp * 1.05f)
-                var g = sample(gC, w, h, pxf + nx * disp, pyf + ny * disp)
-                var b = sample(bC, w, h, pxf + nx * disp * 0.95f, pyf + ny * disp * 0.95f)
+                var r = sample(rC, w, h, pxf - nx * disp * 1.05f, pyf - ny * disp * 1.05f)
+                var g = sample(gC, w, h, pxf - nx * disp, pyf - ny * disp)
+                var b = sample(bC, w, h, pxf - nx * disp * 0.95f, pyf - ny * disp * 0.95f)
 
                 val lum = (r + g + b) / 3f
                 r = (lum + (r - lum) * 1.18f) * 0.93f + 17.85f
@@ -107,11 +105,6 @@ object LiquidGlass {
                 val lobe = max(dot, 0f).pow(2.2f) + 0.55f * max(-dot, 0f).pow(2.2f)
                 val k = (exp(-d / edgeW) * (0.22f + 0.95f * lobe) + exp(-d / glowW) * 0.12f * lobe).coerceIn(0f, 1f)
                 r += (255f - r) * k; g += (255f - g) * k; b += (255f - b) * k
-
-                // Línea interior tenue al final del bisel
-                val e = (d - band * 0.55f) / innerW
-                val inner = 1f - exp(-e * e) * 0.06f
-                r *= inner; g *= inner; b *= inner
 
                 out[idx] = Color.argb(
                     (alpha * 255f).roundToInt(),

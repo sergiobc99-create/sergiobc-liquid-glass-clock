@@ -25,7 +25,7 @@ object WidgetUpdater {
     private const val MAX_BITMAP_SIDE = 1100
     private const val PX = TypedValue.COMPLEX_UNIT_PX
     /** Sube este número cuando cambie el render para invalidar la caché de gráficos. */
-    private const val GFX_VERSION = 3
+    private const val GFX_VERSION = 5
 
     fun ids(c: Context): IntArray = AppWidgetManager.getInstance(c)
         .getAppWidgetIds(ComponentName(c, ClockWidgetProvider::class.java))

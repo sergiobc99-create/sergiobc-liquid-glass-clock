@@ -24,6 +24,8 @@ object WidgetUpdater {
     const val ACTION_MIDNIGHT = "com.glassclock.action.MIDNIGHT"
     private const val MAX_BITMAP_SIDE = 1100
     private const val PX = TypedValue.COMPLEX_UNIT_PX
+    /** Sube este número cuando cambie el render para invalidar la caché de gráficos. */
+    private const val GFX_VERSION = 3
 
     fun ids(c: Context): IntArray = AppWidgetManager.getInstance(c)
         .getAppWidgetIds(ComponentName(c, ClockWidgetProvider::class.java))
@@ -61,7 +63,7 @@ object WidgetUpdater {
 
     private fun graphics(c: Context, id: Int, s: Size): Graphics {
         val source = if (Backdrop.isCalibrated(c, id)) "cal" else wallpaperKey(c)
-        val key = "g${id}_${s.bw}x${s.bh}_${Prefs.stamp(c)}_$source"
+        val key = "g${id}_v${GFX_VERSION}_${s.bw}x${s.bh}_${Prefs.stamp(c)}_$source"
         synchronized(memCache) { memCache[key]?.let { return it } }
 
         val dir = File(c.cacheDir, "gfx").apply { mkdirs() }
@@ -169,7 +171,7 @@ object WidgetUpdater {
         for (id in ids(c)) {
             if (Backdrop.isCalibrated(c, id)) continue
             val s = size(c, mgr, id)
-            val key = "g${id}_${s.bw}x${s.bh}_${Prefs.stamp(c)}_${wallpaperKey(c)}"
+            val key = "g${id}_v${GFX_VERSION}_${s.bw}x${s.bh}_${Prefs.stamp(c)}_${wallpaperKey(c)}"
             if (!File(File(c.cacheDir, "gfx"), "${key}_glass.png").exists()) fullUpdate(c, mgr, id)
         }
     }

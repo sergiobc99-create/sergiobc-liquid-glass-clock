@@ -29,7 +29,7 @@ object Backdrop {
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val inner = Prefs.calibInner(c, id)
-        val src = if (inner != null) BitmapFactory.decodeFile(file(c, id).path) else null
+        val src = if (inner != null) BitmapFactory.decodeFile(file(c, id).path)?.let { Calibration.sanitizeEdges(it) } else null
         if (src == null || inner == null) {
             drawColors(c, canvas, w, h)
             return out

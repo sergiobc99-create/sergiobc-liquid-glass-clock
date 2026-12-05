@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modo esfera ancha. Al inflarse, los "fantasmas" del modo compacto se desvanecen
+     mientras la esfera ancha se expande desde la izquierda: se ve como una transformación continua. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipChildren="false"
+    android:clipToPadding="false">
+
+    <ImageView
+        android:id="@+id/glass_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
+
+    <!-- Fantasmas del modo compacto -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:orientation="horizontal">
+
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="48"
+            android:clipChildren="false"
+            android:layoutAnimation="@anim/la_ghost_dial_expand">
+
+            <ImageView
+                android:id="@+id/ghost_compact_dial"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="52"
+            android:clipChildren="false"
+            android:layoutAnimation="@anim/la_weather_out">
+
+            <ImageView
+                android:id="@+id/ghost_weather"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <!-- Esfera ancha -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipChildren="false"
+        android:layoutAnimation="@anim/la_wide_dial_in">
+
+        <ImageView
+            android:id="@+id/wide_dial"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY" />
+    </FrameLayout>
+
+    <!-- Alarma y fecha -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical"
+        android:layoutAnimation="@anim/la_text_in_late">
+
+        <ImageView
+            android:id="@+id/wide_text"
+            android:layout_width="match_parent"
+            android:layout_height="24dp"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY" />
+    </FrameLayout>
+
+    <!-- Agujas -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipChildren="false"
+        android:layoutAnimation="@anim/la_clock_from_left">
+
+        <AnalogClock
+            android:id="@+id/wide_clock"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:dial="@drawable/dial_space"
+            android:hand_hour="@drawable/hand_hour"
+            android:hand_minute="@drawable/hand_minute"
+            android:hand_second="@drawable/hand_second" />
+    </FrameLayout>
+
+    <!-- Zona táctil de la alarma (a la izquierda del centro) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal">
+
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="17" />
+
+        <FrameLayout
+            android:id="@+id/alarm_hit"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginTop="40dp"
+            android:layout_marginBottom="40dp"
+            android:layout_weight="26" />
+
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="57" />
+    </LinearLayout>
+</FrameLayout>

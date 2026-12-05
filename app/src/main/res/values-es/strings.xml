@@ -24,11 +24,16 @@
     <string name="ui_loc_error">No se pudo obtener tu ubicación</string>
     <string name="ui_saved">Guardado. Actualizando widget…</string>
     <string name="ui_glass">Cristal líquido</string>
-    <string name="ui_glass_help">El cristal refracta lo que hay detrás del widget. Mejor resultado: haz una captura de la página de inicio vacía donde va el widget y elígela aquí. Después de mover el widget, tócalo una vez para que aprenda su posición.</string>
-    <string name="ui_pick_image">Elegir imagen de fondo (captura o fondo)</string>
-    <string name="ui_use_wallpaper">Usar el fondo del sistema (pide acceso a archivos)</string>
-    <string name="ui_src_custom">Fondo: imagen elegida</string>
-    <string name="ui_src_wallpaper">Fondo: fondo de pantalla del sistema</string>
-    <string name="ui_src_colors">Fondo: solo colores del fondo (aún sin imagen)</string>
-    <string name="ui_saved_glass">Fondo guardado. Cristal actualizado</string>
+    <string name="ui_glass_help">Para que el cristal refracte tu fondo real: 1) pulsa Empezar, el widget se vuelve transparente con un marco verde; 2) haz una captura de esa página de inicio; 3) vuelve y elige la captura. Repítelo si mueves el widget o cambias de fondo.</string>
+    <string name="ui_calib_start">Empezar calibración</string>
+    <string name="ui_calib_pick">Elegir la captura</string>
+    <string name="ui_calib_cancel">Cancelar calibración</string>
+    <string name="ui_calib_no_widget">Primero añade el widget a la pantalla de inicio</string>
+    <string name="ui_calib_active">Calibrando: haz una captura de la pantalla de inicio con el marco verde a la vista</string>
+    <string name="ui_calib_done">Cristal calibrado con tu fondo</string>
+    <string name="ui_calib_none">Sin calibrar (usando los colores del fondo)</string>
+    <string name="ui_calib_go_home">Haz ahora una captura de pantalla y vuelve a Glass Clock</string>
+    <string name="ui_calib_working">Procesando la captura…</string>
+    <string name="ui_calib_ok">Listo. El cristal ya encaja con tu fondo</string>
+    <string name="ui_calib_not_found">No encuentro el marco verde. Asegúrate de que el widget sale con el marco verde en la captura</string>
 </resources>

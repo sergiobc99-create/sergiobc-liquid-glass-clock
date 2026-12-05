@@ -9,25 +9,27 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
- * Cristal líquido estilo Apple renderizado por píxel:
- *  - refracción en el borde (el fondo se dobla hacia dentro como en una lente),
- *  - aberración cromática ligera en el filo,
- *  - leve desenfoque y velo lechoso,
- *  - brillo especular según una luz fija arriba a la izquierda, y reflejo opuesto,
- *  - sombra interior suave en el lado contrario a la luz.
+ * Cristal líquido al estilo de las carpetas de HyperOS:
+ *  - interior esmerilado (desenfoque) con un poco más de luz y saturación,
+ *  - filo con perfil de lente: el fondo se curva y se aclara cerca del borde,
+ *  - aberración cromática sutil en ese filo,
+ *  - brillo especular en diagonal (arriba-izquierda fuerte, abajo-derecha suave),
+ *  - una línea interior muy tenue que da profundidad.
  *
- * backdrop: lo que hay detrás del widget con un margen m alrededor (w+2m × h+2m).
+ * backdrop: exactamente lo que hay detrás del widget (w × h). Fuera del borde se refleja hacia dentro,
+ * así nunca se cuelan iconos vecinos.
  */
 object LiquidGlass {
 
-    fun render(backdrop: Bitmap, w: Int, h: Int, radius: Float, m: Int): Bitmap {
-        val bw = backdrop.width
-        val bh = backdrop.height
-        val n = bw * bh
+    fun render(backdrop: Bitmap, radius: Float): Bitmap {
+        val w = backdrop.width
+        val h = backdrop.height
+        val n = w * h
         val px = IntArray(n)
-        backdrop.getPixels(px, 0, bw, 0, 0, bw, bh)
+        backdrop.getPixels(px, 0, w, 0, 0, w, h)
         val rC = FloatArray(n)
         val gC = FloatArray(n)
         val bC = FloatArray(n)
@@ -37,23 +39,22 @@ object LiquidGlass {
             gC[i] = ((p shr 8) and 0xFF).toFloat()
             bC[i] = (p and 0xFF).toFloat()
         }
-        val blurR = max(1, (h * 0.012f).roundToInt())
-        boxBlur(rC, bw, bh, blurR)
-        boxBlur(gC, bw, bh, blurR)
-        boxBlur(bC, bw, bh, blurR)
+        val blurR = max(1, (h * 0.045f / 1.7f).roundToInt())
+        boxBlur(rC, w, h, blurR)
+        boxBlur(gC, w, h, blurR)
+        boxBlur(bC, w, h, blurR)
 
-        val out = IntArray(w * h)
+        val out = IntArray(n)
         val cx = w / 2f
         val cy = h / 2f
         val hx = cx - radius
         val hy = cy - radius
-        val band = h * 0.20f
-        val rimW = h * 0.010f
-        val glowW = h * 0.06f
-        val shadeW = h * 0.05f
-        val lx = -0.55f
-        val ly = -0.83f
-        val mf = m.toFloat()
+        val band = h * 0.12f
+        val edgeW = h * 0.0075f
+        val glowW = h * 0.05f
+        val innerW = h * 0.012f
+        val lx = -0.7071f
+        val ly = -0.7071f
 
         for (y in 0 until h) {
             val pyf = y + 0.5f
@@ -85,33 +86,32 @@ object LiquidGlass {
 
                 val d = max(-sd, 0f)
                 val t = (1f - d / band).coerceIn(0f, 1f)
-                val disp = t.pow(2.4f) * band * 1.15f
+                val prof = 1f - sqrt((1f - t * t).coerceAtLeast(0f))   // perfil circular del bisel
+                val disp = prof * band
 
-                val bx = pxf + mf
-                val by = pyf + mf
-                var r = sample(rC, bw, bh, bx + nx * disp * 1.06f, by + ny * disp * 1.06f)
-                var g = sample(gC, bw, bh, bx + nx * disp, by + ny * disp)
-                var b = sample(bC, bw, bh, bx + nx * disp * 0.94f, by + ny * disp * 0.94f)
+                var r = sample(rC, w, h, pxf + nx * disp * 1.05f, pyf + ny * disp * 1.05f)
+                var g = sample(gC, w, h, pxf + nx * disp, pyf + ny * disp)
+                var b = sample(bC, w, h, pxf + nx * disp * 0.95f, pyf + ny * disp * 0.95f)
 
-                // Saturación un poco más alta y velo lechoso
                 val lum = (r + g + b) / 3f
-                r = (lum + (r - lum) * 1.12f) * 0.90f + 19f
-                g = (lum + (g - lum) * 1.12f) * 0.90f + 19f
-                b = (lum + (b - lum) * 1.12f) * 0.90f + 19f
+                r = (lum + (r - lum) * 1.18f) * 0.93f + 17.85f
+                g = (lum + (g - lum) * 1.18f) * 0.93f + 17.85f
+                b = (lum + (b - lum) * 1.18f) * 0.93f + 17.85f
 
-                // Luz en el filo
+                // El bisel recoge un poco más de luz
+                val bevel = 0.10f * prof
+                r += (255f - r) * bevel; g += (255f - g) * bevel; b += (255f - b) * bevel
+
+                // Especular en diagonal
                 val dot = nx * lx + ny * ly
-                val li = max(max(dot, 0f), max(-dot, 0f) * 0.65f)
-                val rim = exp(-d / rimW) * (0.30f + 0.70f * li)
-                val glow = exp(-d / glowW) * 0.16f * li
-                val k = (rim * 0.85f + glow).coerceIn(0f, 1f)
-                r += (255f - r) * k
-                g += (255f - g) * k
-                b += (255f - b) * k
+                val lobe = max(dot, 0f).pow(2.2f) + 0.55f * max(-dot, 0f).pow(2.2f)
+                val k = (exp(-d / edgeW) * (0.22f + 0.95f * lobe) + exp(-d / glowW) * 0.12f * lobe).coerceIn(0f, 1f)
+                r += (255f - r) * k; g += (255f - g) * k; b += (255f - b) * k
 
-                // Sombra interior suave abajo
-                val shade = 1f - exp(-d / shadeW) * 0.10f * max(0f, nx * 0.3f + ny * 0.95f)
-                r *= shade; g *= shade; b *= shade
+                // Línea interior tenue al final del bisel
+                val e = (d - band * 0.55f) / innerW
+                val inner = 1f - exp(-e * e) * 0.06f
+                r *= inner; g *= inner; b *= inner
 
                 out[idx] = Color.argb(
                     (alpha * 255f).roundToInt(),
@@ -124,16 +124,24 @@ object LiquidGlass {
         return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
     }
 
+    private fun reflect(v: Float, n: Int): Float {
+        var x = abs(v)
+        val maxV = n - 1f
+        if (x > maxV) x = 2f * maxV - x
+        return x.coerceIn(0f, n - 1.001f)
+    }
+
     private fun sample(ch: FloatArray, w: Int, h: Int, x: Float, y: Float): Float {
-        val fx = (x - 0.5f).coerceIn(0f, w - 1.001f)
-        val fy = (y - 0.5f).coerceIn(0f, h - 1.001f)
+        val fx = reflect(x - 0.5f, w)
+        val fy = reflect(y - 0.5f, h)
         val x0 = fx.toInt()
         val y0 = fy.toInt()
+        val x1 = min(x0 + 1, w - 1)
+        val y1 = min(y0 + 1, h - 1)
         val ax = fx - x0
         val ay = fy - y0
-        val i = y0 * w + x0
-        val top = ch[i] + (ch[i + 1] - ch[i]) * ax
-        val bot = ch[i + w] + (ch[i + w + 1] - ch[i + w]) * ax
+        val top = ch[y0 * w + x0] + (ch[y0 * w + x1] - ch[y0 * w + x0]) * ax
+        val bot = ch[y1 * w + x0] + (ch[y1 * w + x1] - ch[y1 * w + x0]) * ax
         return top + (bot - top) * ay
     }
 

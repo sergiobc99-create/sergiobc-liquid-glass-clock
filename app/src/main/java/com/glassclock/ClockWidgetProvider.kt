@@ -36,15 +36,17 @@ class ClockWidgetProvider : AppWidgetProvider() {
         when (intent.action) {
             WidgetUpdater.ACTION_TOGGLE -> {
                 val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-                if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
-                    val part = intent.getIntExtra(WidgetUpdater.EXTRA_PART, WidgetUpdater.PART_FULL)
-                    val moved = intent.sourceBounds?.let {
-                        Prefs.saveBounds(context, id, WidgetUpdater.widgetRectFromTouch(it, part))
-                    } ?: false
-                    WidgetUpdater.toggle(context, id, moved)
-                }
+                if (id != AppWidgetManager.INVALID_APPWIDGET_ID) WidgetUpdater.toggle(context, id)
+            }
+            WidgetUpdater.ACTION_MIDNIGHT -> {
+                WidgetUpdater.refreshDynamic(context)
+                WidgetUpdater.scheduleMidnight(context)
             }
             AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED -> WidgetUpdater.refreshDynamic(context)
+            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_LOCALE_CHANGED -> {
+                WidgetUpdater.refreshDynamic(context)
+                WidgetUpdater.scheduleMidnight(context)
+            }
         }
     }
 }

@@ -7,35 +7,23 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.AlarmClock
-import android.text.format.DateFormat
 import android.util.TypedValue
-import android.view.View
 import android.widget.RemoteViews
-import java.util.Date
+import java.io.File
+import java.util.Calendar
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 object WidgetUpdater {
 
     const val ACTION_TOGGLE = "com.glassclock.action.TOGGLE"
-    const val EXTRA_PART = "part"
-    /** Qué vista se tocó, para deducir el rectángulo completo del widget a partir de sourceBounds. */
-    const val PART_FULL = 0
-    const val PART_LEFT = 1
-    const val PART_RIGHT = 2
-
-    fun widgetRectFromTouch(b: android.graphics.Rect, part: Int): android.graphics.RectF {
-        val l = b.left.toFloat(); val t = b.top.toFloat(); val r = b.right.toFloat(); val bo = b.bottom.toFloat()
-        return when (part) {
-            PART_LEFT -> android.graphics.RectF(l, t, l + b.width() / DialRenderer.COMPACT_LEFT_FRACTION, bo)
-            PART_RIGHT -> android.graphics.RectF(r - b.width() / (1f - DialRenderer.COMPACT_LEFT_FRACTION), t, r, bo)
-            else -> android.graphics.RectF(l, t, r, bo)
-        }
-    }
+    const val ACTION_MIDNIGHT = "com.glassclock.action.MIDNIGHT"
     private const val MAX_BITMAP_SIDE = 1100
+    private const val PX = TypedValue.COMPLEX_UNIT_PX
 
     fun ids(c: Context): IntArray = AppWidgetManager.getInstance(c)
         .getAppWidgetIds(ComponentName(c, ClockWidgetProvider::class.java))
@@ -45,158 +33,198 @@ object WidgetUpdater {
         ids(c).forEach { fullUpdate(c, mgr, it) }
     }
 
-    /** Reconstruye todo: cristal, esferas, tamaños de texto, clics y datos. */
-    fun fullUpdate(c: Context, mgr: AppWidgetManager, id: Int) {
+    // ------------------------------------------------------------------ tamaño
+
+    private class Size(val bw: Int, val bh: Int, val hPx: Float, val density: Float, val scale: Float)
+
+    private fun size(c: Context, mgr: AppWidgetManager, id: Int): Size {
         val density = c.resources.displayMetrics.density
-        val (wDp, hDp) = sizeDp(mgr, id)
+        val o = mgr.getAppWidgetOptions(id)
+        var wDp = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).toFloat()
+        var hDp = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).toFloat()
+        if (wDp <= 0 || hDp <= 0) { wDp = 320f; hDp = 150f }
         val wPx = wDp * density
         val hPx = hDp * density
-
-        // Limita la resolución de los bitmaps para no pasar el límite de RemoteViews
         val scale = minOf(1f, MAX_BITMAP_SIDE / max(wPx, hPx))
-        val bw = (wPx * scale).roundToInt().coerceAtLeast(1)
-        val bh = (hPx * scale).roundToInt().coerceAtLeast(1)
-
-        val sysRadius = c.resources.getDimension(android.R.dimen.system_app_widget_background_radius)
-        val radius = max(sysRadius, hPx * 0.13f) * scale
-        Prefs.setLastTint(c, wallpaperTint(c))
-
-        // Cristal líquido: refracta lo que hay detrás del widget
-        val margin = (bh * 0.25f).roundToInt()
-        val back = Backdrop.capture(c, id, bw, bh, margin, wPx, hPx)
-        val glass = LiquidGlass.render(back, bw, bh, radius, margin)
-        back.recycle()
-
-        val rv = RemoteViews(c.packageName, R.layout.widget_clock)
-        rv.setImageViewBitmap(R.id.glass_bg, glass)
-        rv.setImageViewBitmap(R.id.wide_dial, DialRenderer.wideDial(bw, bh, radius))
-        rv.setImageViewBitmap(R.id.compact_dial, DialRenderer.compactDial(bw, bh))
-
-        applySizes(rv, hPx)
-        applyClicks(c, rv, id)
-        applyDynamic(c, rv)
-        rv.setDisplayedChild(R.id.flipper, Prefs.mode(c, id))
-        mgr.updateAppWidget(id, rv)
+        return Size(
+            (wPx * scale).roundToInt().coerceAtLeast(2),
+            (hPx * scale).roundToInt().coerceAtLeast(2),
+            hPx, density, scale
+        )
     }
 
-    /** Solo alarma y tiempo: actualización parcial, no reinicia animaciones. */
+    // ------------------------------------------------------------------ gráficos con caché
+
+    private class Graphics(val glass: Bitmap, val wide: Bitmap, val compact: Bitmap)
+
+    private val memCache = HashMap<String, Graphics>()
+
+    private fun graphics(c: Context, id: Int, s: Size): Graphics {
+        val source = if (Backdrop.isCalibrated(c, id)) "cal" else wallpaperKey(c)
+        val key = "g${id}_${s.bw}x${s.bh}_${Prefs.stamp(c)}_$source"
+        synchronized(memCache) { memCache[key]?.let { return it } }
+
+        val dir = File(c.cacheDir, "gfx").apply { mkdirs() }
+        fun f(name: String) = File(dir, "${key}_$name.png")
+        val cached = listOf("glass", "wide", "compact").map { f(it) }
+        val g = if (cached.all { it.exists() }) {
+            val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
+            val b = cached.map { BitmapFactory.decodeFile(it.path, opts) }
+            if (b.all { it != null }) Graphics(b[0]!!, b[1]!!, b[2]!!) else null
+        } else null
+
+        val result = g ?: run {
+            val radius = 22f * s.density * s.scale
+            val back = Backdrop.capture(c, id, s.bw, s.bh)
+            val glass = LiquidGlass.render(back, radius)
+            back.recycle()
+            val wide = DialRenderer.wideDial(c, s.bw, s.bh, radius)
+            val compact = DialRenderer.compactDial(c, s.bw, s.bh)
+            // Limpia versiones antiguas de este widget y guarda la nueva
+            dir.listFiles()?.filter { it.name.startsWith("g${id}_") }?.forEach { it.delete() }
+            listOf(glass, wide, compact).zip(cached).forEach { (bmp, file) ->
+                try {
+                    file.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                } catch (e: Exception) { file.delete() }
+            }
+            Graphics(glass, wide, compact)
+        }
+        synchronized(memCache) {
+            memCache.keys.filter { it.startsWith("g${id}_") }.forEach { memCache.remove(it) }
+            memCache[key] = result
+        }
+        return result
+    }
+
+    private fun wallpaperKey(c: Context): String = try {
+        WallpaperManager.getInstance(c).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
+            ?.primaryColor?.toArgb()?.toString(16) ?: "none"
+    } catch (e: Exception) {
+        "none"
+    }
+
+    // ------------------------------------------------------------------ actualizaciones
+
+    fun fullUpdate(c: Context, mgr: AppWidgetManager, id: Int) {
+        val s = size(c, mgr, id)
+        if (Prefs.calibrating(c)) {
+            val rv = RemoteViews(c.packageName, R.layout.widget_calib)
+            rv.setImageViewBitmap(R.id.calib_frame, Calibration.frameBitmap(s.bw, s.bh, s.density * s.scale))
+            rv.setOnClickPendingIntent(R.id.root, openApp(c, id))
+            mgr.updateAppWidget(id, rv)
+            return
+        }
+        val g = graphics(c, id, s)
+        mgr.updateAppWidget(id, build(c, id, Prefs.mode(c, id), s, g))
+        scheduleMidnight(c)
+    }
+
+    private fun build(c: Context, id: Int, mode: Int, s: Size, g: Graphics): RemoteViews {
+        val rv = RemoteViews(c.packageName, if (mode == 0) R.layout.widget_wide else R.layout.widget_compact)
+        rv.setImageViewBitmap(R.id.glass_bg, g.glass)
+        if (mode == 0) {
+            rv.setImageViewBitmap(R.id.wide_dial, g.wide)
+            rv.setImageViewBitmap(R.id.ghost_compact_dial, g.compact)
+            rv.setViewLayoutHeight(R.id.wide_text, s.hPx * 0.2f, PX)
+            rv.setOnClickPendingIntent(R.id.root, toggleIntent(c, id))
+            rv.setOnClickPendingIntent(R.id.alarm_hit, alarmsIntent(c))
+        } else {
+            rv.setImageViewBitmap(R.id.compact_dial, g.compact)
+            rv.setImageViewBitmap(R.id.ghost_wide_dial, g.wide)
+            rv.setViewLayoutHeight(R.id.ghost_wide_text, s.hPx * 0.2f, PX)
+            rv.setOnClickPendingIntent(R.id.compact_left, toggleIntent(c, id))
+            rv.setOnClickPendingIntent(R.id.weather_box, openApp(c, id))
+        }
+        applyDynamic(c, rv, mode, s)
+        return rv
+    }
+
+    /** Textos (alarma, fecha, tiempo). Actualización parcial: no reinicia la animación. */
+    private fun applyDynamic(c: Context, rv: RemoteViews, mode: Int, s: Size) {
+        val wideText = TextRenderer.wideText(c, s.bw, s.bh)
+        val weather = TextRenderer.weatherPanel(c, s.bw, s.bh)
+        if (mode == 0) {
+            rv.setImageViewBitmap(R.id.wide_text, wideText)
+            rv.setImageViewBitmap(R.id.ghost_weather, weather)
+        } else {
+            rv.setImageViewBitmap(R.id.ghost_wide_text, wideText)
+            rv.setImageViewBitmap(R.id.weather_img, weather)
+        }
+    }
+
     fun refreshDynamic(c: Context) {
+        if (Prefs.calibrating(c)) return
         val mgr = AppWidgetManager.getInstance(c)
         for (id in ids(c)) {
-            val rv = RemoteViews(c.packageName, R.layout.widget_clock)
-            applyDynamic(c, rv)
+            val mode = Prefs.mode(c, id)
+            val rv = RemoteViews(c.packageName, if (mode == 0) R.layout.widget_wide else R.layout.widget_compact)
+            applyDynamic(c, rv, mode, size(c, mgr, id))
             mgr.partiallyUpdateAppWidget(id, rv)
         }
     }
 
-    /** Si el fondo de pantalla cambió de color, se redibuja el cristal. */
-    fun refreshTintIfChanged(c: Context) {
-        if (wallpaperTint(c) != Prefs.lastTint(c)) updateAll(c)
-    }
-
-    fun toggle(c: Context, id: Int, recalibrated: Boolean = false) {
-        val mode = 1 - Prefs.mode(c, id)
-        Prefs.setMode(c, id, mode)
-        if (recalibrated) {
-            // La posición cambió: se vuelve a calcular la refracción con el fondo correcto
-            fullUpdate(c, AppWidgetManager.getInstance(c), id)
-            return
+    /** Si el fondo cambió de color y el widget no está calibrado, se regenera el cristal. */
+    fun refreshIfWallpaperChanged(c: Context) {
+        val mgr = AppWidgetManager.getInstance(c)
+        for (id in ids(c)) {
+            if (Backdrop.isCalibrated(c, id)) continue
+            val s = size(c, mgr, id)
+            val key = "g${id}_${s.bw}x${s.bh}_${Prefs.stamp(c)}_${wallpaperKey(c)}"
+            if (!File(File(c.cacheDir, "gfx"), "${key}_glass.png").exists()) fullUpdate(c, mgr, id)
         }
-        val rv = RemoteViews(c.packageName, R.layout.widget_clock)
-        applyDynamic(c, rv)
-        rv.setDisplayedChild(R.id.flipper, mode)
-        AppWidgetManager.getInstance(c).partiallyUpdateAppWidget(id, rv)
     }
 
-    private fun sizeDp(mgr: AppWidgetManager, id: Int): Pair<Float, Float> {
-        val o = mgr.getAppWidgetOptions(id)
-        val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-        val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
-        return if (w > 0 && h > 0) w.toFloat() to h.toFloat() else 320f to 150f
+    fun toggle(c: Context, id: Int) {
+        if (Prefs.calibrating(c)) return
+        if (!Prefs.tryToggleLock(c, id)) return
+        Prefs.setMode(c, id, 1 - Prefs.mode(c, id))
+        // Nuevo layout: el launcher lo infla y arrancan sus animaciones de entrada
+        fullUpdate(c, AppWidgetManager.getInstance(c), id)
     }
 
-    private fun wallpaperTint(c: Context): Int {
-        val colors = try {
-            WallpaperManager.getInstance(c).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
-        } catch (e: Exception) {
-            null
+    fun clearCache(c: Context) {
+        synchronized(memCache) { memCache.clear() }
+        File(c.cacheDir, "gfx").listFiles()?.forEach { it.delete() }
+        Prefs.bumpStamp(c)
+    }
+
+    // ------------------------------------------------------------------ intents
+
+    private fun toggleIntent(c: Context, id: Int): PendingIntent {
+        val i = Intent(c, ClockWidgetProvider::class.java)
+            .setAction(ACTION_TOGGLE)
+            .setData(Uri.parse("glassclock://toggle/$id"))
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+        return PendingIntent.getBroadcast(c, id, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    private fun alarmsIntent(c: Context): PendingIntent = PendingIntent.getActivity(
+        c, 1,
+        Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    private fun openApp(c: Context, id: Int): PendingIntent = PendingIntent.getActivity(
+        c, 100_000 + id,
+        Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    /** Refresco de la fecha a medianoche (sin permiso de alarmas exactas). */
+    fun scheduleMidnight(c: Context) {
+        val am = c.getSystemService(AlarmManager::class.java) ?: return
+        val cal = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 5)
+            set(Calendar.MILLISECOND, 0)
         }
-        return colors?.primaryColor?.toArgb() ?: Color.rgb(0x8A, 0x8A, 0x8A)
-    }
-
-    private fun applySizes(rv: RemoteViews, h: Float) {
-        val px = TypedValue.COMPLEX_UNIT_PX
-        rv.setTextViewTextSize(R.id.alarm_text, px, h * 0.082f)
-        rv.setTextViewTextSize(R.id.wide_date, px, h * 0.082f)
-        rv.setViewLayoutWidth(R.id.alarm_icon, h * 0.078f, px)
-        rv.setViewLayoutHeight(R.id.alarm_icon, h * 0.078f, px)
-
-        rv.setTextViewTextSize(R.id.city, px, h * 0.075f)
-        rv.setTextViewTextSize(R.id.temp, px, h * 0.29f)
-        rv.setTextViewTextSize(R.id.wx_hilo, px, h * 0.082f)
-        rv.setTextViewTextSize(R.id.wx_cond, px, h * 0.055f)
-        rv.setTextViewTextSize(R.id.compact_date, px, h * 0.075f)
-        rv.setViewLayoutWidth(R.id.wx_icon, h * 0.10f, px)
-        rv.setViewLayoutHeight(R.id.wx_icon, h * 0.10f, px)
-    }
-
-    private fun applyClicks(c: Context, rv: RemoteViews, id: Int) {
-        fun toggle(part: Int): PendingIntent {
-            val i = Intent(c, ClockWidgetProvider::class.java)
-                .setAction(ACTION_TOGGLE)
-                .setData(Uri.parse("glassclock://toggle/$id/$part"))
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                .putExtra(EXTRA_PART, part)
-            return PendingIntent.getBroadcast(
-                c, id * 4 + part, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-        }
-        rv.setOnClickPendingIntent(R.id.wide, toggle(PART_FULL))
-        rv.setOnClickPendingIntent(R.id.compact_left, toggle(PART_LEFT))
-
-        val alarms = PendingIntent.getActivity(
-            c, 1,
-            Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        val pi = PendingIntent.getBroadcast(
+            c, 77,
+            Intent(c, ClockWidgetProvider::class.java).setAction(ACTION_MIDNIGHT),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        rv.setOnClickPendingIntent(R.id.alarm_box, alarms)
-
-        val app = PendingIntent.getActivity(
-            c, 100_000 + id,
-            Intent(c, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                .putExtra(EXTRA_PART, PART_RIGHT),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        rv.setOnClickPendingIntent(R.id.weather_box, app)
-    }
-
-    private fun applyDynamic(c: Context, rv: RemoteViews) {
-        // Próxima alarma
-        val next = c.getSystemService(AlarmManager::class.java)?.nextAlarmClock
-        if (next != null) {
-            rv.setTextViewText(R.id.alarm_text, DateFormat.getTimeFormat(c).format(Date(next.triggerTime)))
-            rv.setViewVisibility(R.id.alarm_box, View.VISIBLE)
-        } else {
-            rv.setViewVisibility(R.id.alarm_box, View.INVISIBLE)
-        }
-
-        // Tiempo
-        val w = Prefs.weather(c)
-        if (w != null) {
-            rv.setTextViewText(R.id.city, w.city)
-            rv.setTextViewText(R.id.temp, "${w.temp}°")
-            rv.setTextViewText(R.id.wx_hilo, "↑${w.hi}°  ↓${w.lo}°")
-            rv.setTextViewText(R.id.wx_cond, c.getString(WeatherStyle.label(w.code)))
-            rv.setImageViewResource(R.id.wx_icon, WeatherStyle.icon(w.code, w.isDay))
-            rv.setViewVisibility(R.id.wx_icon, View.VISIBLE)
-        } else {
-            rv.setTextViewText(R.id.city, c.getString(R.string.no_location))
-            rv.setTextViewText(R.id.temp, "--°")
-            rv.setTextViewText(R.id.wx_hilo, "")
-            rv.setTextViewText(R.id.wx_cond, "")
-            rv.setViewVisibility(R.id.wx_icon, View.GONE)
-        }
+        am.setWindow(AlarmManager.RTC, cal.timeInMillis, 5 * 60_000L, pi)
     }
 }

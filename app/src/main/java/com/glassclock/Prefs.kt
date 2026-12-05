@@ -3,7 +3,6 @@ package com.glassclock
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.RectF
-import kotlin.math.abs
 
 data class Place(val name: String, val detail: String, val lat: Double, val lon: Double)
 
@@ -21,28 +20,46 @@ object Prefs {
     private fun p(c: Context): SharedPreferences =
         c.getSharedPreferences("glassclock", Context.MODE_PRIVATE)
 
+    // ---- Modo de cada widget (0 = ancho, 1 = compacto) ----
     fun mode(c: Context, id: Int): Int = p(c).getInt("mode_$id", 0)
     fun setMode(c: Context, id: Int, mode: Int) = p(c).edit().putInt("mode_$id", mode).apply()
-    fun removeWidget(c: Context, id: Int) = p(c).edit().remove("mode_$id").remove("bounds_$id").apply()
 
-    /** Posición del widget en pantalla (px), aprendida de los toques. */
-    fun bounds(c: Context, id: Int): RectF? {
-        val v = p(c).getString("bounds_$id", null)?.split(",")?.mapNotNull { it.toFloatOrNull() } ?: return null
+    /** Evita dobles toques mientras dura la animación. */
+    fun tryToggleLock(c: Context, id: Int, windowMs: Long = 550): Boolean {
+        val now = System.currentTimeMillis()
+        val last = p(c).getLong("toggle_$id", 0)
+        if (now - last in 0 until windowMs) return false
+        p(c).edit().putLong("toggle_$id", now).apply()
+        return true
+    }
+
+    fun removeWidget(c: Context, id: Int) {
+        p(c).edit().remove("mode_$id").remove("toggle_$id").remove("calib_$id").apply()
+        Backdrop.file(c, id).delete()
+    }
+
+    // ---- Calibración ----
+    fun calibrating(c: Context) = p(c).getBoolean("calibrating", false)
+    fun setCalibrating(c: Context, on: Boolean) = p(c).edit().putBoolean("calibrating", on).apply()
+
+    /** Rectángulo interior del recorte, en fracciones del widget (0..1). */
+    fun calibInner(c: Context, id: Int): RectF? {
+        val v = p(c).getString("calib_$id", null)?.split(",")?.mapNotNull { it.toFloatOrNull() } ?: return null
         return if (v.size == 4) RectF(v[0], v[1], v[2], v[3]) else null
     }
 
-    /** Guarda la posición; devuelve true si ha cambiado de forma apreciable. */
-    fun saveBounds(c: Context, id: Int, r: RectF): Boolean {
-        val old = bounds(c, id)
-        val changed = old == null || abs(old.left - r.left) > 6 || abs(old.top - r.top) > 6 ||
-            abs(old.right - r.right) > 6 || abs(old.bottom - r.bottom) > 6
-        if (changed) p(c).edit().putString("bounds_$id", "${r.left},${r.top},${r.right},${r.bottom}").apply()
-        return changed
+    fun setCalibInner(c: Context, id: Int, r: RectF) {
+        p(c).edit()
+            .putString("calib_$id", "${r.left},${r.top},${r.right},${r.bottom}")
+            .putLong("stamp", System.currentTimeMillis())
+            .apply()
     }
 
-    fun lastTint(c: Context): Int = p(c).getInt("tint", 0)
-    fun setLastTint(c: Context, tint: Int) = p(c).edit().putInt("tint", tint).apply()
+    /** Cambia cuando cambia algo que invalida los gráficos en caché. */
+    fun stamp(c: Context): Long = p(c).getLong("stamp", 0)
+    fun bumpStamp(c: Context) = p(c).edit().putLong("stamp", System.currentTimeMillis()).apply()
 
+    // ---- Ubicación y tiempo ----
     fun location(c: Context): Place? {
         val sp = p(c)
         if (!sp.contains("lat")) return null

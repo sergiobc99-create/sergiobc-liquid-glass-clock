@@ -19,7 +19,7 @@ class WeatherWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val ctx = applicationContext
         // De paso: alarma y color del fondo
-        WidgetUpdater.refreshTintIfChanged(ctx)
+        WidgetUpdater.refreshIfWallpaperChanged(ctx)
 
         val place = Prefs.location(ctx)
         if (place == null) {

@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modo reloj + tiempo. Al inflarse, la esfera ancha (fantasma) se encoge hacia la izquierda
+     mientras la esfera cuadrada nace estirada y se ajusta; el reloj se desliza y el tiempo entra por la derecha. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipChildren="false"
+    android:clipToPadding="false">
+
+    <ImageView
+        android:id="@+id/glass_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
+
+    <!-- Fantasmas del modo ancho -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipChildren="false"
+        android:layoutAnimation="@anim/la_ghost_wide_shrink">
+
+        <ImageView
+            android:id="@+id/ghost_wide_dial"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY" />
+    </FrameLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical"
+        android:layoutAnimation="@anim/la_text_out_fast">
+
+        <ImageView
+            android:id="@+id/ghost_wide_text"
+            android:layout_width="match_parent"
+            android:layout_height="24dp"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY" />
+    </FrameLayout>
+
+    <!-- Esfera cuadrada y panel del tiempo -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:orientation="horizontal">
+
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="48"
+            android:clipChildren="false"
+            android:layoutAnimation="@anim/la_compact_dial_in">
+
+            <ImageView
+                android:id="@+id/compact_dial"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="52"
+            android:clipChildren="false"
+            android:layoutAnimation="@anim/la_weather_in">
+
+            <ImageView
+                android:id="@+id/weather_img"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <!-- Agujas y zonas táctiles -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:orientation="horizontal">
+
+        <FrameLayout
+            android:id="@+id/compact_left"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="48"
+            android:clipChildren="false"
+            android:layoutAnimation="@anim/la_clock_from_center">
+
+            <AnalogClock
+                android:id="@+id/compact_clock"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:dial="@drawable/dial_space"
+                android:hand_hour="@drawable/hand_hour"
+                android:hand_minute="@drawable/hand_minute"
+                android:hand_second="@drawable/hand_second" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/weather_box"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="52" />
+    </LinearLayout>
+</FrameLayout>

@@ -6,22 +6,20 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
 import android.graphics.ImageDecoder
-import android.net.Uri
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
-import android.provider.Settings
 import android.graphics.Typeface
 import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.provider.MediaStore
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.EditorInfo
@@ -34,18 +32,20 @@ import android.widget.Toast
 import java.util.Locale
 import kotlin.concurrent.thread
 
-/** Pantalla de ajustes: ubicación del tiempo y atajo para añadir el widget. */
+/** Ajustes: calibración del cristal, ubicación del tiempo y atajo para añadir el widget. */
 class MainActivity : Activity() {
 
     private lateinit var current: TextView
     private lateinit var results: LinearLayout
     private lateinit var input: EditText
-    private lateinit var glassStatus: TextView
+    private lateinit var calibStatus: TextView
+    private lateinit var btnStart: Button
+    private lateinit var btnPick: Button
+    private lateinit var btnCancel: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val pad = dp(20)
-
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad * 2, pad, pad)
@@ -59,13 +59,27 @@ class MainActivity : Activity() {
         col.addView(TextView(this).apply {
             text = getString(R.string.ui_help)
             alpha = 0.75f
-            setPadding(0, dp(8), 0, dp(20))
+            setPadding(0, dp(8), 0, dp(16))
         })
 
+        // ---------- Calibración ----------
+        col.addView(header(R.string.ui_glass))
+        calibStatus = TextView(this).apply { setPadding(0, dp(4), 0, dp(4)) }
+        col.addView(calibStatus)
         col.addView(TextView(this).apply {
-            text = getString(R.string.ui_location)
-            typeface = Typeface.DEFAULT_BOLD
+            text = getString(R.string.ui_glass_help)
+            alpha = 0.75f
+            setPadding(0, 0, 0, dp(8))
         })
+        btnStart = button(R.string.ui_calib_start) { startCalibration() }
+        btnPick = button(R.string.ui_calib_pick) { pickScreenshot() }
+        btnCancel = button(R.string.ui_calib_cancel) { cancelCalibration() }
+        col.addView(btnStart, full())
+        col.addView(btnPick, full())
+        col.addView(btnCancel, full())
+
+        // ---------- Tiempo ----------
+        col.addView(header(R.string.ui_location).apply { setPadding(0, dp(24), 0, 0) })
         current = TextView(this).apply { setPadding(0, dp(4), 0, dp(12)) }
         col.addView(current)
 
@@ -80,143 +94,101 @@ class MainActivity : Activity() {
             }
         }
         row.addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        row.addView(Button(this).apply {
-            text = getString(R.string.ui_search)
-            setOnClickListener { search() }
-        })
-        col.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-
+        row.addView(button(R.string.ui_search) { search() })
+        col.addView(row, full())
         results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(results)
+        col.addView(button(R.string.ui_my_location) { useMyLocation() }, full().apply { topMargin = dp(12) })
 
-        col.addView(Button(this).apply {
-            text = getString(R.string.ui_my_location)
-            setOnClickListener { useMyLocation() }
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
-
-        col.addView(TextView(this).apply {
-            text = getString(R.string.ui_glass)
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, dp(24), 0, 0)
-        })
-        glassStatus = TextView(this).apply { setPadding(0, dp(4), 0, dp(4)) }
-        col.addView(glassStatus)
-        col.addView(TextView(this).apply {
-            text = getString(R.string.ui_glass_help)
-            alpha = 0.75f
-            setPadding(0, 0, 0, dp(8))
-        })
-        col.addView(Button(this).apply {
-            text = getString(R.string.ui_pick_image)
-            setOnClickListener { pickImage() }
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        col.addView(Button(this).apply {
-            text = getString(R.string.ui_use_wallpaper)
-            setOnClickListener { useSystemWallpaper() }
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-
-        col.addView(Button(this).apply {
-            text = getString(R.string.ui_add_widget)
-            setOnClickListener { pinWidget() }
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        col.addView(button(R.string.ui_add_widget) { pinWidget() }, full().apply { topMargin = dp(24) })
 
         setContentView(ScrollView(this).apply { addView(col) })
         showCurrent()
-        calibrateFrom(intent)
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        calibrateFrom(intent)
     }
 
     override fun onResume() {
         super.onResume()
-        showGlassStatus()
-        if (pendingRefresh) {
-            pendingRefresh = false
-            thread { WidgetUpdater.updateAll(this) }
-        }
+        showCalibState()
     }
 
-    private var pendingRefresh = false
+    // ------------------------------------------------------------------ calibración
 
-    /** Si se abrió tocando el tiempo del widget, aprovechamos para saber dónde está en pantalla. */
-    private fun calibrateFrom(i: Intent?) {
-        if (i == null) return
-        val id = i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-        val b = i.sourceBounds ?: return
-        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
-        val part = i.getIntExtra(WidgetUpdater.EXTRA_PART, WidgetUpdater.PART_RIGHT)
-        if (Prefs.saveBounds(this, id, WidgetUpdater.widgetRectFromTouch(b, part))) {
-            thread { WidgetUpdater.fullUpdate(this, AppWidgetManager.getInstance(this), id) }
-        }
-    }
-
-    private fun showGlassStatus() {
-        glassStatus.text = getString(
-            when (Backdrop.currentSource(this)) {
-                Backdrop.Source.CUSTOM -> R.string.ui_src_custom
-                Backdrop.Source.WALLPAPER -> R.string.ui_src_wallpaper
-                Backdrop.Source.COLORS -> R.string.ui_src_colors
+    private fun showCalibState() {
+        val calibrating = Prefs.calibrating(this)
+        val ids = WidgetUpdater.ids(this)
+        calibStatus.text = getString(
+            when {
+                ids.isEmpty() -> R.string.ui_calib_no_widget
+                calibrating -> R.string.ui_calib_active
+                ids.all { Backdrop.isCalibrated(this, it) } -> R.string.ui_calib_done
+                else -> R.string.ui_calib_none
             }
         )
+        btnStart.visibility = if (calibrating) View.GONE else View.VISIBLE
+        btnPick.visibility = if (calibrating) View.VISIBLE else View.GONE
+        btnCancel.visibility = if (calibrating) View.VISIBLE else View.GONE
     }
 
-    private fun pickImage() {
-        val i = if (Build.VERSION.SDK_INT >= 33) {
-            Intent(MediaStore.ACTION_PICK_IMAGES)
-        } else {
-            Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
+    private fun startCalibration() {
+        if (WidgetUpdater.ids(this).isEmpty()) {
+            toast(R.string.ui_calib_no_widget); return
         }
+        Prefs.setCalibrating(this, true)
+        thread { WidgetUpdater.updateAll(this) }
+        showCalibState()
+        Toast.makeText(this, getString(R.string.ui_calib_go_home), Toast.LENGTH_LONG).show()
+        // Lleva a la pantalla de inicio para hacer la captura
+        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    private fun cancelCalibration() {
+        Prefs.setCalibrating(this, false)
+        thread { WidgetUpdater.updateAll(this) }
+        showCalibState()
+    }
+
+    private fun pickScreenshot() {
+        val i = if (Build.VERSION.SDK_INT >= 33) Intent(MediaStore.ACTION_PICK_IMAGES)
+        else Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
         @Suppress("DEPRECATION")
-        startActivityForResult(i, REQ_IMAGE)
+        startActivityForResult(i, REQ_SHOT)
     }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_SHOT || resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
-        if (requestCode != REQ_IMAGE || resultCode != RESULT_OK) return
+        calibStatus.text = getString(R.string.ui_calib_working)
         thread {
-            try {
-                val screen = Backdrop.screenBounds(this)
-                val bmp = ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { dec, info, _ ->
+            val n = try {
+                val shot = ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { dec, _, _ ->
                     dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                    val s = minOf(1f, maxOf(screen.width(), screen.height()).toFloat() /
-                        maxOf(info.size.width, info.size.height))
-                    dec.setTargetSize((info.size.width * s).toInt().coerceAtLeast(1), (info.size.height * s).toInt().coerceAtLeast(1))
                 }
-                Backdrop.customFile(this).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 93, it) }
-                WidgetUpdater.updateAll(this)
-                runOnUiThread { showGlassStatus(); toast(R.string.ui_saved_glass) }
+                val done = Calibration.apply(this, shot)
+                shot.recycle()
+                done
             } catch (e: Exception) {
-                runOnUiThread { toast(R.string.ui_error) }
+                -1
+            }
+            if (n > 0) {
+                Prefs.setCalibrating(this, false)
+                WidgetUpdater.clearCache(this)
+                WidgetUpdater.updateAll(this)
+            }
+            runOnUiThread {
+                when {
+                    n > 0 -> toast(R.string.ui_calib_ok)
+                    n == 0 -> toast(R.string.ui_calib_not_found)
+                    else -> toast(R.string.ui_error)
+                }
+                showCalibState()
             }
         }
     }
 
-    private fun useSystemWallpaper() {
-        Backdrop.customFile(this).delete()
-        pendingRefresh = true
-        if (Build.VERSION.SDK_INT >= 33) {
-            if (!Environment.isExternalStorageManager()) {
-                startActivity(
-                    Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
-                )
-                return
-            }
-        } else if (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), REQ_STORAGE)
-            return
-        }
-        pendingRefresh = false
-        thread {
-            WidgetUpdater.updateAll(this)
-            runOnUiThread { showGlassStatus() }
-        }
-    }
+    // ------------------------------------------------------------------ tiempo
 
     private fun showCurrent() {
         val w = Prefs.weather(this)
@@ -260,7 +232,6 @@ class MainActivity : Activity() {
         current.text = place.name
         toast(R.string.ui_saved)
         WeatherWorker.schedule(this)
-        // Descarga inmediata para ver el resultado ya
         thread {
             try {
                 Prefs.saveWeather(this, WeatherApi.fetch(place))
@@ -274,7 +245,7 @@ class MainActivity : Activity() {
 
     private fun useMyLocation() {
         if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 7)
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), REQ_LOC)
             return
         }
         val lm = getSystemService(LocationManager::class.java)
@@ -306,8 +277,7 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 7 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) useMyLocation()
-        if (requestCode == REQ_STORAGE) useSystemWallpaper()
+        if (requestCode == REQ_LOC && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) useMyLocation()
     }
 
     private fun pinWidget() {
@@ -319,11 +289,25 @@ class MainActivity : Activity() {
         }
     }
 
+    // ------------------------------------------------------------------ utilidades
+
+    private fun header(res: Int) = TextView(this).apply {
+        text = getString(res)
+        typeface = Typeface.DEFAULT_BOLD
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+    }
+
+    private fun button(res: Int, onClick: () -> Unit) = Button(this).apply {
+        text = getString(res)
+        setOnClickListener { onClick() }
+    }
+
+    private fun full() = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
     private fun toast(res: Int) = Toast.makeText(this, getString(res), Toast.LENGTH_SHORT).show()
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
-        private const val REQ_IMAGE = 21
-        private const val REQ_STORAGE = 22
+        private const val REQ_SHOT = 21
+        private const val REQ_LOC = 7
     }
 }

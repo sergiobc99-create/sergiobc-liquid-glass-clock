@@ -26,11 +26,16 @@
     <string name="ui_loc_error">Could not get your location</string>
     <string name="ui_saved">Saved. Updating widget…</string>
     <string name="ui_glass">Liquid glass</string>
-    <string name="ui_glass_help">The glass refracts what is behind the widget. Best result: take a screenshot of the empty home screen page where the widget goes and pick it here. Tap the widget once after moving it so it learns its position.</string>
-    <string name="ui_pick_image">Pick backdrop image (screenshot or wallpaper)</string>
-    <string name="ui_use_wallpaper">Use system wallpaper (needs file access)</string>
-    <string name="ui_src_custom">Backdrop: chosen image</string>
-    <string name="ui_src_wallpaper">Backdrop: system wallpaper</string>
-    <string name="ui_src_colors">Backdrop: wallpaper colors only (no image yet)</string>
-    <string name="ui_saved_glass">Backdrop saved. Glass updated</string>
+    <string name="ui_glass_help">So the glass refracts your real wallpaper: 1) tap Start, the widget turns transparent with a green frame; 2) take a screenshot of that home screen page; 3) come back and pick the screenshot. Repeat it if you move the widget or change the wallpaper.</string>
+    <string name="ui_calib_start">Start calibration</string>
+    <string name="ui_calib_pick">Pick the screenshot</string>
+    <string name="ui_calib_cancel">Cancel calibration</string>
+    <string name="ui_calib_no_widget">Add the widget to the home screen first</string>
+    <string name="ui_calib_active">Calibrating: take a screenshot of the home screen with the green frame visible</string>
+    <string name="ui_calib_done">Glass calibrated with your wallpaper</string>
+    <string name="ui_calib_none">Not calibrated yet (using wallpaper colors)</string>
+    <string name="ui_calib_go_home">Take a screenshot now, then come back to Glass Clock</string>
+    <string name="ui_calib_working">Processing screenshot…</string>
+    <string name="ui_calib_ok">Done. The glass now matches your wallpaper</string>
+    <string name="ui_calib_not_found">Green frame not found. Make sure the widget shows the green frame in the screenshot</string>
 </resources>

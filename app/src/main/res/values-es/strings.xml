@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">Reloj de cristal</string>
+    <string name="widget_desc">Reloj analógico de cristal con el tiempo. Toca para cambiar de vista.</string>
+    <string name="no_location">Elige ubicación</string>
+    <string name="wx_clear">Despejado</string>
+    <string name="wx_partly">Poco nuboso</string>
+    <string name="wx_cloudy">Nublado</string>
+    <string name="wx_fog">Niebla</string>
+    <string name="wx_drizzle">Llovizna</string>
+    <string name="wx_rain">Lluvia</string>
+    <string name="wx_snow">Nieve</string>
+    <string name="wx_storm">Tormenta</string>
+    <string name="ui_location">Ubicación del tiempo</string>
+    <string name="ui_none">Sin ubicación</string>
+    <string name="ui_search_hint">Buscar ciudad…</string>
+    <string name="ui_search">Buscar</string>
+    <string name="ui_my_location">Usar mi ubicación</string>
+    <string name="ui_add_widget">Añadir widget a la pantalla de inicio</string>
+    <string name="ui_help">Toca el reloj para cambiar entre la esfera completa y reloj + tiempo. Toca la alarma para abrir tus alarmas y el tiempo para abrir esta pantalla.</string>
+    <string name="ui_searching">Buscando…</string>
+    <string name="ui_no_results">Sin resultados</string>
+    <string name="ui_error">Error de conexión</string>
+    <string name="ui_loc_error">No se pudo obtener tu ubicación</string>
+    <string name="ui_saved">Guardado. Actualizando widget…</string>
+    <string name="ui_glass">Cristal líquido</string>
+    <string name="ui_glass_help">El cristal refracta lo que hay detrás del widget. Mejor resultado: haz una captura de la página de inicio vacía donde va el widget y elígela aquí. Después de mover el widget, tócalo una vez para que aprenda su posición.</string>
+    <string name="ui_pick_image">Elegir imagen de fondo (captura o fondo)</string>
+    <string name="ui_use_wallpaper">Usar el fondo del sistema (pide acceso a archivos)</string>
+    <string name="ui_src_custom">Fondo: imagen elegida</string>
+    <string name="ui_src_wallpaper">Fondo: fondo de pantalla del sistema</string>
+    <string name="ui_src_colors">Fondo: solo colores del fondo (aún sin imagen)</string>
+    <string name="ui_saved_glass">Fondo guardado. Cristal actualizado</string>
+</resources>
